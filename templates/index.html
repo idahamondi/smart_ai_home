@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Smart Home Chat Assistant</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background: #0e0e0e;
+            color: #fff;
+        }
+
+        .container {
+            margin-top: 40px;
+        }
+
+        .devices {
+            display: flex;
+            justify-content: center;
+            gap: 50px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+
+        .device {
+            text-align: center;
+            background: #1c1c1c;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 0 10px #000;
+            width: 150px;
+        }
+
+        .light {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            margin: 10px auto;
+            background-color: grey;
+            transition: all 0.3s ease-in-out;
+        }
+
+        .on {
+            background-color: limegreen !important;
+            box-shadow: 0 0 20px 5px limegreen;
+            animation: glow 1s infinite alternate;
+        }
+
+        @keyframes glow {
+            from { box-shadow: 0 0 10px 2px limegreen; }
+            to { box-shadow: 0 0 25px 8px limegreen; }
+        }
+
+        .off {
+            background-color: grey !important;
+            box-shadow: none;
+        }
+
+        .device button {
+            margin-top: 10px;
+            padding: 8px 15px;
+            border-radius: 8px;
+            background: #292929;
+            color: #fff;
+            border: 1px solid #444;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .device button:hover {
+            background: #3a3a3a;
+        }
+
+        #chatbox {
+            width: 60%;
+            height: 220px;
+            margin: 20px auto;
+            padding: 10px;
+            border-radius: 10px;
+            background: #1a1a1a;
+            overflow-y: auto;
+            text-align: left;
+        }
+
+        #inputArea {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        input, button {
+            padding: 10px;
+            border-radius: 5px;
+            border: none;
+        }
+
+        input {
+            width: 60%;
+        }
+
+        button {
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🏠 Smart Home Chat Assistant</h1>
+
+        <div class="devices">
+            <div class="device">
+                <div id="light-indicator" class="light {{ 'on' if devices['light'] else 'off' }}"></div>
+                <p>Light</p>
+                <button onclick="toggleDevice('light')">Toggle</button>
+            </div>
+
+            <div class="device">
+                <div id="fan-indicator" class="light {{ 'on' if devices['fan'] else 'off' }}"></div>
+                <p>Fan</p>
+                <button onclick="toggleDevice('fan')">Toggle</button>
+            </div>
+
+            <div class="device">
+                <div id="heater-indicator" class="light {{ 'on' if devices['heater'] else 'off' }}"></div>
+                <p>Heater</p>
+                <button onclick="toggleDevice('heater')">Toggle</button>
+            </div>
+        </div>
+
+        <div id="chatbox"></div>
+
+        <div id="inputArea">
+            <input type="text" id="userInput" placeholder="Type your command...">
+            <button onclick="sendMessage()">Send</button>
+            <button onclick="startVoice()">🎤</button>
+        </div>
+    </div>
+
+    <script>
+        // 🗣️ Speak out text
+        function speak(text) {
+            const synth = window.speechSynthesis;
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.pitch = 1;
+            utter.rate = 1;
+            utter.volume = 1;
+            synth.speak(utter);
+        }
+
+        function addMessage(sender, message) {
+            const chatbox = document.getElementById('chatbox');
+            chatbox.innerHTML += `<p><strong>${sender}:</strong> ${message}</p>`;
+            chatbox.scrollTop = chatbox.scrollHeight;
+        }
+
+        function updateDeviceLights(devices) {
+            document.getElementById('light-indicator').className = "light " + (devices.light ? 'on' : 'off');
+            document.getElementById('fan-indicator').className = "light " + (devices.fan ? 'on' : 'off');
+            document.getElementById('heater-indicator').className = "light " + (devices.heater ? 'on' : 'off');
+        }
+
+        function sendMessage() {
+            const userInput = document.getElementById('userInput').value.trim();
+            if (!userInput) return;
+            addMessage('You', userInput);
+
+            fetch('/chat', {
+                method: 'POST',
+                body: new URLSearchParams({ message: userInput }),
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                addMessage('Bot', data.response);
+                speak(data.response); // 👈 Bot speaks here
+                updateDeviceLights(data.devices);
+            });
+
+            document.getElementById('userInput').value = '';
+        }
+
+        function toggleDevice(device) {
+            fetch('/toggle', {
+                method: 'POST',
+                body: new URLSearchParams({ device: device }),
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                addMessage('Bot', data.response);
+                speak(data.response); // 👈 Bot speaks when you toggle
+                updateDeviceLights(data.devices);
+            });
+        }
+
+        function startVoice() {
+            const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+            recognition.lang = 'en-US';
+            recognition.start();
+
+            recognition.onresult = function(event) {
+                const speechResult = event.results[0][0].transcript;
+                addMessage('You (voice)', speechResult);
+                fetch('/chat', {
+                    method: 'POST',
+                    body: new URLSearchParams({ message: speechResult }),
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+                })
+                .then(res => res.json())
+                .then(data => {
+                    addMessage('Bot', data.response);
+                    speak(data.response); // 👈 Bot speaks back after voice command
+                    updateDeviceLights(data.devices);
+                });
+            }
+        }
+    </script>
+</body>
+</html>
